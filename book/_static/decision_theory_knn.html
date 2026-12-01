@@ -5,6 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Decision Theory kNN Widget</title>
   <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+  <script>
+    window.MathJax = { svg: { fontCache: 'local' } };
+  </script>
+  <script defer src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-svg.js"></script>
   <style>
     :root {
       --c-truth: #111111;
@@ -165,6 +169,8 @@
       font-family: inherit;
     }
 
+    .axis-label { font-size: 13px; }
+
     .legend text {
       font-size: 12px;
       fill: #243140;
@@ -311,8 +317,9 @@
       const varianceLowerArea = mainRoot.append('path').attr('fill', constants.colorBias).attr('opacity', 0.22).style('display', 'none');
       const varianceUpperArea = mainRoot.append('path').attr('fill', constants.colorBias).attr('opacity', 0.22).style('display', 'none');
       const legendLayer = mainSvg.append('g').attr('class', 'legend');
-      const axisLabelX = mainSvg.append('text').attr('text-anchor', 'middle').attr('fill', '#243140');
-      const axisLabelY = mainSvg.append('text').attr('text-anchor', 'middle').attr('fill', '#243140');
+      const legendMathCache = new Map();
+      const axisLabelX = mainSvg.append('text').attr('class', 'axis-label').attr('text-anchor', 'middle').attr('fill', '#243140');
+      const axisLabelY = mainSvg.append('text').attr('class', 'axis-label').attr('text-anchor', 'middle').attr('fill', '#243140');
 
       const sideRoot = sideSvg.append('g');
       const sideAxisX = sideRoot.append('g').attr('class', 'axis');
@@ -320,7 +327,7 @@
       const sideGridY = sideRoot.append('g').attr('class', 'grid');
       const sideTrainPoint = sideRoot.append('circle').attr('r', 5).attr('fill', constants.colorData);
       const sideValidationPoint = sideRoot.append('circle').attr('r', 5).attr('fill', constants.colorValidation);
-      const sideLabelY = sideSvg.append('text').attr('text-anchor', 'middle').attr('fill', '#243140');
+      const sideLabelY = sideSvg.append('text').attr('class', 'axis-label').attr('text-anchor', 'middle').attr('fill', '#243140');
       const sideLegend = sideSvg.append('g').attr('class', 'legend');
 
       function addControl(spec) {
@@ -411,7 +418,7 @@
         const sideWidth = config.showSidebar ? 170 : 0;
         const chartHeight = mainFrame.node().clientHeight * mainWidth / frameWidth;
 
-        const margin = { top: 42, right: 14, bottom: 54, left: 50 };
+        const margin = { top: 42, right: 14, bottom: 100, left: 50 };
         const innerWidth = Math.max(120, mainWidth - margin.left - margin.right);
         const innerHeight = chartHeight - margin.top - margin.bottom;
 
@@ -487,7 +494,7 @@
 
         axisLabelX
           .attr('x', margin.left + innerWidth / 2)
-          .attr('y', chartHeight - 18)
+          .attr('y', margin.top + innerHeight + 36)
           .text('x');
         axisLabelY
           .attr('transform', `translate(18 ${margin.top + innerHeight / 2}) rotate(-90)`)
@@ -498,7 +505,7 @@
 
       function renderSidebar(sideWidth, chartHeight, dataset) {
         const sidebarWidth = Math.max(170, sideFrame.node().clientWidth || sideWidth || 170);
-        const margin = { top: 30, right: 12, bottom: 40, left: 42 };
+        const margin = { top: 36, right: 12, bottom: 40, left: 56 };
         const innerWidth = Math.max(80, sidebarWidth - margin.left - margin.right);
         const innerHeight = chartHeight - margin.top - margin.bottom;
         const upper = Math.max(1.5, dataset.mseTrain, dataset.mseValidation || 0) * 1.12;
@@ -510,8 +517,8 @@
         const sx = d3v.scalePoint().domain(['Training', 'Validation']).range([0, innerWidth]).padding(0.5);
         const sy = d3v.scaleLinear().domain([-0.05, upper]).range([innerHeight, 0]);
 
-        sideGridY.call(d3v.axisLeft(sy).ticks(6).tickSize(-innerWidth).tickFormat(''));
-        sideAxisY.call(d3v.axisLeft(sy).ticks(6));
+        sideGridY.call(d3v.axisLeft(sy).ticks(chartHeight <= 150 ? 4 : 6).tickSize(-innerWidth).tickFormat(''));
+        sideAxisY.call(d3v.axisLeft(sy).ticks(chartHeight <= 150 ? 4 : 6));
         sideAxisX.call(d3v.axisBottom(sx));
 
         sideTrainPoint
@@ -542,7 +549,7 @@
         if (mode === 'biasvariance') {
           items.push(
             { label: 'Ground truth f(x)', color: constants.colorTruth, type: 'line' },
-            { label: `E_D[y(x)] (k=${state.k})`, color: constants.colorAccent, type: 'line' },
+            { label: `Expected prediction (k=${state.k})`, tex: `\\mathbb{E}_{\\mathcal{D}}[y(x,\\mathcal{D})]\\;(k=${state.k})`, color: constants.colorAccent, type: 'line' },
             { label: 'Bias', color: constants.colorBias, type: 'box', opacity: 0.55 },
             { label: 'Variance (95% confidence)', color: constants.colorBias, type: 'box', opacity: 0.22 }
           );
@@ -556,12 +563,21 @@
         }
 
         const fontSize = mode === 'validation' ? 11 : 12;
-        const rowHeight = mode === 'validation' ? 16 : 18;
+        const rowHeight = 22;
         const rowLimit = width - 18;
         let cursorX = 14;
         let row = 0;
         items.forEach((item) => {
-          const itemWidth = Math.max(mode === 'validation' ? 92 : 125, item.label.length * (mode === 'validation' ? 5.7 : 6.5) + 42);
+          let mathSvg = null;
+          if (item.tex && window.MathJax?.tex2svg) {
+            if (!legendMathCache.has(item.tex)) {
+              legendMathCache.set(item.tex, MathJax.tex2svg(item.tex, { display: false }).querySelector('svg'));
+            }
+            mathSvg = legendMathCache.get(item.tex).cloneNode(true);
+          }
+          const mathHeight = fontSize * 1.2;
+          const mathWidth = mathSvg ? mathHeight * mathSvg.viewBox.baseVal.width / mathSvg.viewBox.baseVal.height : 0;
+          const itemWidth = mathSvg ? mathWidth + 42 : Math.max(mode === 'validation' ? 92 : 125, item.label.length * (mode === 'validation' ? 5.7 : 6.5) + 42);
           if (cursorX > 14 && cursorX + itemWidth > rowLimit) {
             cursorX = 14;
             row += 1;
@@ -575,7 +591,17 @@
           } else if (item.type === 'box') {
             group.append('rect').attr('x', 0).attr('y', -5).attr('width', 14).attr('height', 10).attr('fill', item.color).attr('opacity', item.opacity || 1).attr('rx', 2);
           }
-          group.append('text').attr('x', 28).attr('y', 4).style('font-size', `${fontSize}px`).text(item.label);
+          if (mathSvg) {
+            mathSvg.setAttribute('x', 28);
+            mathSvg.setAttribute('y', 4 - mathHeight);
+            mathSvg.setAttribute('width', mathWidth);
+            mathSvg.setAttribute('height', mathHeight);
+            mathSvg.removeAttribute('aria-hidden');
+            mathSvg.setAttribute('aria-label', item.label);
+            group.node().appendChild(mathSvg);
+          } else {
+            group.append('text').attr('x', 28).attr('y', 4).style('font-size', `${fontSize}px`).text(item.label);
+          }
           cursorX += itemWidth;
         });
       }
@@ -758,6 +784,9 @@
       }
 
       new ResizeObserver(() => render()).observe(document.body);
+      if (mode === 'biasvariance') {
+        window.addEventListener('load', () => window.MathJax?.startup?.promise?.then(() => render()));
+      }
       render();
     })();
   </script>

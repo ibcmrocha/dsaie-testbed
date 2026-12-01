@@ -725,9 +725,9 @@
           .text('RMSE');
 
         drawLegend(lossLegend, [
-          { label: 'Training loss', color: constants.colorData, visible: runtime.trainingRMSE.length > 0 },
-          { label: 'Validation loss', color: constants.colorValidation, visible: runtime.validationRMSE.length > 0 },
-          { label: 'True loss', color: constants.colorTruth, visible: runtime.trueRMSE.length > 0 && state.showTruth }
+          { label: 'Training loss', color: constants.colorData, visible: true },
+          { label: 'Validation loss', color: constants.colorValidation, visible: runtime.data.xVal.length > 0 },
+          { label: 'True loss', color: constants.colorTruth, visible: state.showTruth }
         ], width, 18, margin.left + 8, 10.5);
       }
 
